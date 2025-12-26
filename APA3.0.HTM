@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Task Approval System</title>
+
+<!-- EmailJS -->
+<script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+<script>
+(function(){
+    emailjs.init("YOUR_PUBLIC_KEY"); // Replace with your EmailJS public key
+})();
+</script>
+
+<style>
+body {
+    font-family: 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    padding: 20px;
+    min-height: 100vh;
+}
+
+h1 {
+    color: white;
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+h2 {
+    margin-bottom: 10px;
+}
+
+.container {
+    max-width: 1000px;
+    margin: auto;
+}
+
+.box {
+    background: white;
+    padding: 20px;
+    margin-bottom: 20px;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+}
+
+input, button {
+    padding: 10px;
+    margin-top: 8px;
+    width: 100%;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+    font-size: 14px;
+}
+
+button {
+    border: none;
+    font-weight: bold;
+    color: white;
+    cursor: pointer;
+}
+
+button:hover {
+    opacity: 0.9;
+}
+
+/* Role Colors */
+.maker h2 { color: #2563eb; }
+.maker button { background: #2563eb; }
+
+.checker h2 { color: #f59e0b; }
+.checker button { background: #f59e0b; }
+
+.approver h2 { color: #16a34a; }
+.approver button { background: #16a34a; }
+
+.task {
+    background: #f9fafb;
+    padding: 12px;
+    border-radius: 8px;
+    margin-top: 10px;
+    border-left: 6px solid;
+}
+
+.task.checker { border-color: #f59e0b; }
+.task.approver { border-color: #16a34a; }
+
+small {
+    color: #6b7280;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Task Approval Workflow</h1>
+
+<div class="container">
+
+<!-- MAKER -->
+<div class="box maker">
+<h2>Maker</h2>
+<input type="text" id="taskInput" placeholder="Enter task description">
+<button onclick="addTask()">Create Task</button>
+</div>
+
+<!-- CHECKER -->
+<div class="box checker">
+<h2>Checker</h2>
+<div id="checkerTasks"></div>
+</div>
+
+<!-- APPROVER -->
+<div class="box approver">
+<h2>Final Approver</h2>
+<div id="approverTasks"></div>
+</div>
+
+</div>
+
+<script>
+let tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+let reminders = {};
+
+// Hardcode emails here
+const users = {
+    maker: "maker@example.com",
+    checker: "checker@example.com",
+    approver: "approver@example.com"
+};
+
+// Email function
+function sendEmail(toEmail, role, taskText, status) {
+    emailjs.send("YOUR_SERVICE_ID", "YOUR_TEMPLATE_ID", {
+        to_email: toEmail,
+        to_role: role,
+        task_text: taskText,
+        status: status
+    });
+}
+
+// Reminder system every 10 mins
+function startReminder(taskId, role) {
+    reminders[taskId] = setInterval(() => {
+        const task = tasks.find(t => t.id === taskId);
+        if (!task) return clearInterval(reminders[taskId]);
+
+        if (role === "checker" && task.status === "checker") {
+            sendEmail(users.checker, "Checker", task.text, "Reminder: Pending Approval");
+        }
+        if (role === "approver" && task.status === "approver") {
+            sendEmail(users.approver, "Final Approver", task.text, "Reminder: Pending Final Approval");
+        }
+    }, 600000);
+}
+
+// Save tasks
+function saveTasks() {
+    localStorage.setItem("tasks", JSON.stringify(tasks));
+    renderTasks();
+}
+
+// Maker creates task
+function addTask() {
+    const text = taskInput.value;
+    if (!text) return alert("Enter a task");
+
+    const task = { id: Date.now(), text, status: "checker" };
+    tasks.push(task);
+
+    sendEmail(users.checker, "Checker", text, "New Task Pending");
+    startReminder(task.id, "checker");
+
+    taskInput.value = "";
+    alert("Task sent to Checker");
+    saveTasks();
+}
+
+// Checker approves
+function approveByChecker(id) {
+    const task = tasks.find(t => t.id === id);
+    task.status = "approver";
+    clearInterval(reminders[id]);
+
+    sendEmail(users.approver, "Final Approver", task.text, "Pending Final Approval");
+    startReminder(id, "approver");
+
+    saveTasks();
+}
+
+// Approver approves
+function approveByApprover(id) {
+    clearInterval(reminders[id]);
+    const task = tasks.find(t => t.id === id);
+
+    sendEmail(users.maker, "Maker", task.text, "Task Completed");
+    tasks = tasks.filter(t => t.id !== id);
+
+    saveTasks();
+}
+
+// Render dashboards
+function renderTasks() {
+    checkerTasks.innerHTML = "";
+    approverTasks.innerHTML = "";
+
+    tasks.forEach(task => {
+        if (task.status === "checker") {
+            checkerTasks.innerHTML += `
+            <div class="task checker">
+                <strong>${task.text}</strong><br>
+                <small>Pending Checker Approval</small><br>
+                <button onclick="approveByChecker(${task.id})">Approve</button>
+            </div>`;
+        }
+        if (task.status === "approver") {
+            approverTasks.innerHTML += `
+            <div class="task approver">
+                <strong>${task.text}</strong><br>
+                <small>Pending Final Approval</small><br>
+                <button onclick="approveByApprover(${task.id})">Final Approve</button>
+            </div>`;
+        }
+    });
+}
+
+renderTasks();
+</script>
+
+</body>
+</html>
